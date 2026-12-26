@@ -411,8 +411,8 @@ impl App {
                     ui.label(heading("Add from Shadertoy"));
                     ui.horizontal(|ui| {
                         let field = ui.add(TextEdit::singleline(link).hint_text("https://www.shadertoy.com/view/...").margin(vec2(12.0, 8.0)).desired_width(ui.available_width() - 90.0));
+                        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)); // must come before taking the focus back
                         if ui.memory(|m| m.focused().is_none()) { field.request_focus(); }
-                        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                         let add = ui.add_enabled(self.importing.is_none(), Button::new("Add").min_size(vec2(56.0, 0.0))).clicked();
                         if (add || enter) && self.importing.is_none() && self.add_link(ctx, link) { next = Some(Popup::None); }
                     });
