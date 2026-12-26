@@ -63,6 +63,7 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         match msg {
             WM_SETCURSOR => { SetCursor(None); LRESULT(1) }
             // The tray process normally ends us first; this keeps the screen from getting stuck if it can't.
+            WM_KEYDOWN if wp.0 != 0x1B => LRESULT(0), // only Esc: other programs may send keys
             WM_KEYDOWN | WM_LBUTTONDOWN | WM_CLOSE => { PostMessageW(Some(hwnd), WM_APP, WPARAM(0), LPARAM(0)).ok(); LRESULT(0) }
             WM_CTLCOLORSTATIC => {
                 let hdc = HDC(wp.0 as _);
@@ -114,6 +115,8 @@ fn play_on(r: RECT, shader: &serde_json::Value) -> Result<()> {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            // Stay above call windows and other popups that open on top.
+            let _ = SetWindowPos(window.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
         match &mut player {
             Ok(p) => {

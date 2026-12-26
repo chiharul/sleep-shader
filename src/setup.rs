@@ -90,14 +90,13 @@ impl eframe::App for Window {
             }));
             ui.add_space(4.0);
             if done {
-                ui.colored_label(ui::DIM, if self.remove { "You can close this window." } else { "It runs as a moon icon in the tray, next to the clock. Put the PC to sleep to see your shader." });
+                ui.colored_label(ui::DIM, if self.remove { "You can close this window." } else { "It runs as a moon icon in the tray, next to the clock. Use the Sleep icon on your desktop, or Sleep now in the app, to see your shader." });
             } else if self.remove {
-                ui.colored_label(ui::DIM, "Sleep will go back to normal.");
                 ui.checkbox(&mut self.delete_data, "Also delete my saved shaders, settings and Shadertoy login");
             } else {
                 ui.colored_label(ui::DIM, format!("Goes in {}", folder().display()));
                 ui.checkbox(&mut self.desktop, "Put a Sleep icon on my desktop");
-                ui.checkbox(&mut self.autostart, "Start with Windows (needed for the Sleep button to keep playing the shader)");
+                ui.checkbox(&mut self.autostart, "Start with Windows (needed for the keyboard shortcut and the idle timer)");
             }
             if let Some(Err(problem)) = &self.result { ui.colored_label(ui::BAD, problem); }
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| ui.horizontal(|ui| {

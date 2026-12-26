@@ -1,6 +1,6 @@
 # Sleep Shader
 
-Plays a [Shadertoy](https://www.shadertoy.com) shader full screen when you put your Windows PC to sleep.
+Plays a [Shadertoy](https://www.shadertoy.com) shader full screen as a stand-in for putting your Windows PC to sleep.
 
 The default shader is ["Colder Amoebas"](https://www.shadertoy.com/view/tlSXRz) by [Mipmap](https://www.shadertoy.com/user/Mipmap),
 licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). See [NOTICE.md](NOTICE.md).
@@ -12,13 +12,14 @@ may warn about it: choose **More info**, then **Run anyway**.
 
 ## What it does
 
-- Plays the shader when you choose Sleep in Windows, press a shortcut, click a desktop icon, or leave the PC alone for a while.
+- Plays the shader when you click a desktop icon, press a shortcut, or leave the PC alone for a while.
+- Wakes when you move the mouse, click or press a key, not for calls, popups, volume keys or a bumped desk.
 - Adds shaders from a Shadertoy link, with their buffers and textures, and keeps them in a catalogue.
 - Takes pasted shader code: Image, Buffers A-D and Common.
 - Can go into real sleep after a set time, and lock the PC when it wakes.
 
-**The PC is not really asleep while the shader plays.** A sleeping PC has no power for the graphics card. The app uses Windows'
-Away Mode instead, so the PC keeps running and uses about as much power as the shader needs.
+**The PC is not really asleep while the shader plays.** A sleeping PC has no power for the graphics card. The PC
+keeps running and uses about as much power as the shader needs.
 
 ## Limits
 

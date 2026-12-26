@@ -341,7 +341,6 @@ impl App {
         ui.spacing_mut().item_spacing.y = 4.0;
         let before = (self.settings.clone(), self.autostart);
         let s = &mut self.settings;
-        ui.checkbox(&mut s.sleep_button, "Play the shader when I choose Sleep in Windows (the PC stays on behind it)");
         ui.horizontal(|ui| {
             ui.label("Keyboard shortcut");
             let label = match (self.capture, &s.hotkey) { (Some(_), _) => "Press the keys, or Backspace for none", (_, Some(k)) => &k.label, _ => "Off" };

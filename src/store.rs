@@ -14,7 +14,6 @@ pub struct Hotkey { pub label: String, pub mods: u32, pub key: u32 }
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub active: String,
-    pub sleep_button: bool,
     pub idle_minutes: u32,
     pub sleep_after_minutes: u32,
     pub lock: bool,
@@ -24,7 +23,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let hotkey = Hotkey { label: "Ctrl + Alt + S".into(), mods: 3, key: 'S' as u32 };
-        Settings { active: DEFAULT_ID.into(), sleep_button: true, idle_minutes: 0, sleep_after_minutes: 0, lock: false, hotkey: Some(hotkey) }
+        Settings { active: DEFAULT_ID.into(), idle_minutes: 0, sleep_after_minutes: 0, lock: false, hotkey: Some(hotkey) }
     }
 }
 
@@ -120,7 +119,7 @@ mod tests {
     #[test]
     fn settings_from_the_old_version() {
         let s: Settings = serde_json::from_str(r#"{"active":"abc123","sleepButton":false,"idleMinutes":5,"hotkey":null}"#).unwrap();
-        assert!(s.active == "abc123" && !s.sleep_button && s.idle_minutes == 5 && s.hotkey.is_none() && !s.lock);
+        assert!(s.active == "abc123" && s.idle_minutes == 5 && s.hotkey.is_none() && !s.lock);
         assert!(serde_json::from_str::<Settings>("{}").unwrap() == Settings::default());
     }
 }

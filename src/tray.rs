@@ -9,7 +9,7 @@ use windows::Win32::System::Power::*;
 use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
 use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::System::SystemInformation::GetTickCount;
-use windows::Win32::System::SystemServices::{GUID_CONSOLE_DISPLAY_STATE, GUID_SYSTEM_AWAYMODE};
+use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows::Win32::System::Threading::{CreateMutexW, WaitForMultipleObjects, INFINITE};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TRAY: u32 = WM_APP;
 const SIGNAL: u32 = WM_APP + 1; // wparam: 0 = show catalogue, 1 = play, 2 = settings changed, 3 = quit
+const WAKE: u32 = WM_APP + 2;
 const TIMER: usize = 1;
 
 struct Tray {
@@ -25,10 +26,10 @@ struct Tray {
     settings: RefCell<Settings>,
     player: RefCell<Option<Child>>,
     manager: RefCell<Option<Child>>,
-    mouse_start: Cell<POINT>,
+    hooks: RefCell<Vec<HHOOK>>,
+    mouse: Cell<(POINT, u32)>, // where the mouse last lay still, and when it last moved
     idle_floor: Cell<u32>,
     started_at: Cell<u32>,
-    input_seen: Cell<u32>,
     locked: Cell<bool>,
     display_off: Cell<bool>,
 }
@@ -52,14 +53,13 @@ pub fn run(command: Option<&str>) {
         let Ok(hwnd) = system::window(w!("SleepShaderTray"), "Sleep Shader tray", WS_EX_TOOLWINDOW, WS_POPUP, (0, 0, 0, 0), Some(proc)) else { return };
         let tray: &'static Tray = Box::leak(Box::new(Tray {
             hwnd, taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")), settings: RefCell::new(Settings::load()),
-            player: RefCell::default(), manager: RefCell::default(), mouse_start: Cell::default(), idle_floor: Cell::new(GetTickCount()),
-            started_at: Cell::default(), input_seen: Cell::default(), locked: Cell::default(), display_off: Cell::default(),
+            player: RefCell::default(), manager: RefCell::default(), hooks: RefCell::default(), mouse: Cell::default(), idle_floor: Cell::new(GetTickCount()),
+            started_at: Cell::default(), locked: Cell::default(), display_off: Cell::default(),
         }));
         STATE.set(Some(tray));
         tray.icon(NIM_ADD, None);
-        tray.request_power();
         tray.register_hotkey();
-        for setting in [&GUID_SYSTEM_AWAYMODE, &GUID_CONSOLE_DISPLAY_STATE] { let _ = RegisterPowerSettingNotification(hwnd.into(), setting, DEVICE_NOTIFY_WINDOW_HANDLE); }
+        let _ = RegisterPowerSettingNotification(hwnd.into(), &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
         SetTimer(Some(hwnd), TIMER, 1000, None);
 
@@ -93,12 +93,12 @@ impl Tray {
         match msg {
             WM_TIMER => self.tick(),
             WM_HOTKEY => self.play(),
+            WAKE => self.stop(),
             SIGNAL => match wp.0 {
                 0 => self.show_manager(),
                 1 => self.play(),
                 2 => {
                     self.settings.replace(Settings::load());
-                    self.request_power();
                     self.register_hotkey();
                 }
                 3 => unsafe { PostQuitMessage(0) },
@@ -109,7 +109,6 @@ impl Tray {
                 let change = unsafe { &*(lp.0 as *const POWERBROADCAST_SETTING) };
                 let value = unsafe { std::ptr::read_unaligned(change.Data.as_ptr().cast::<u32>()) };
                 if change.PowerSetting == GUID_CONSOLE_DISPLAY_STATE { self.display_off.set(value == 0); }
-                if change.PowerSetting == GUID_SYSTEM_AWAYMODE && value == 1 && self.settings.borrow().sleep_button { self.play(); }
             }
             WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => self.idle_floor.set(unsafe { GetTickCount() }),
             WM_WTSSESSION_CHANGE => match wp.0 as u32 { WTS_SESSION_LOCK => self.locked.set(true), WTS_SESSION_UNLOCK => self.locked.set(false), _ => {} },
@@ -170,11 +169,9 @@ impl Tray {
         }
     }
 
-    /// Asking for away mode makes Windows answer Start > Sleep by turning the screen off but leaving the PC running.
-    /// It then reports that it entered away mode, which is the cue to turn the screen back on and play.
+    /// Keeps the PC and its screen on while the shader plays.
     fn request_power(&self) {
         let mut flags = ES_CONTINUOUS;
-        if self.settings.borrow().sleep_button { flags |= ES_AWAYMODE_REQUIRED; }
         if self.player.borrow().is_some() { flags |= ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED; }
         unsafe { SetThreadExecutionState(flags); }
     }
@@ -187,6 +184,8 @@ impl Tray {
         unsafe {
             self.started_at.set(GetTickCount());
             SetTimer(Some(self.hwnd), TIMER, 100, None);
+            // Only while playing. If these fail, a click or Esc still closes the player itself.
+            self.hooks.replace([SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), None, 0), SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), None, 0)].into_iter().flatten().collect());
         }
     }
 
@@ -194,6 +193,7 @@ impl Tray {
         let Some(mut child) = self.player.take() else { return };
         self.request_power();
         unsafe {
+            for hook in self.hooks.take() { let _ = UnhookWindowsHookEx(hook); }
             SetTimer(Some(self.hwnd), TIMER, 1000, None);
             self.idle_floor.set(GetTickCount());
             if self.settings.borrow().lock { let _ = LockWorkStation(); }
@@ -204,39 +204,56 @@ impl Tray {
 
     fn tick(&self) {
         let now = unsafe { GetTickCount() };
-        let last_input = last_input();
         if self.player.borrow().is_none() {
             let wait = self.settings.borrow().idle_minutes * 60_000;
-            let idle = now.wrapping_sub(last_input).min(now.wrapping_sub(self.idle_floor.get()));
+            let idle = now.wrapping_sub(last_input()).min(now.wrapping_sub(self.idle_floor.get()));
             if wait > 0 && !self.locked.get() && idle >= wait && !screen_in_use() { self.play(); }
             return;
         }
 
         if !running(&self.player) { return self.stop(); }
-        if self.display_off.get() { unsafe { SetThreadExecutionState(ES_DISPLAY_REQUIRED); } } // without ES_CONTINUOUS this turns the screen on, even in away mode
+        if self.display_off.get() { unsafe { SetThreadExecutionState(ES_DISPLAY_REQUIRED); } } // without ES_CONTINUOUS this turns the screen on
         let playing = now.wrapping_sub(self.started_at.get());
-        let mut mouse = POINT::default();
-        unsafe { let _ = GetCursorPos(&mut mouse); }
-        if playing < 2000 { // ignore the click or key press that started it
-            self.mouse_start.set(mouse);
-            self.input_seen.set(last_input);
-            return;
-        }
-        if last_input != self.input_seen.replace(last_input) {
-            let start = self.mouse_start.get();
-            let moved = (mouse.x - start.x).abs().max((mouse.y - start.y).abs());
-            if moved == 0 || moved > 10 { return self.stop(); } // 1-10 px is a nudged desk, not a wake-up
-        }
         let sleep_after = self.settings.borrow().sleep_after_minutes * 60_000;
         if sleep_after > 0 && playing >= sleep_after {
             self.stop();
-            unsafe {
-                SetThreadExecutionState(ES_CONTINUOUS); // drop the away mode request, so this sleep is a real one
-                let _ = SetSuspendState(false, false, false);
-            }
-            self.request_power();
+            unsafe { let _ = SetSuspendState(false, false, false); }
         }
     }
+
+    fn wake(&self) {
+        // Ignore the click or key press that started it.
+        if unsafe { GetTickCount() }.wrapping_sub(self.started_at.get()) >= 2000 { unsafe { let _ = PostMessageW(Some(self.hwnd), WAKE, WPARAM(0), LPARAM(0)); } }
+    }
+}
+
+extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if code >= 0 && matches!(wp.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
+        let key = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
+        if !key.flags.contains(LLKHF_INJECTED) && is_wake_key(key.vkCode) { STATE.with_borrow(|t| if let Some(t) = t { t.wake() }); }
+    }
+    unsafe { CallNextHookEx(None, code, wp, lp) }
+}
+
+extern "system" fn on_mouse(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let event = unsafe { &*(lp.0 as *const MSLLHOOKSTRUCT) };
+    if code >= 0 && event.flags & LLMHF_INJECTED == 0 {
+        STATE.with_borrow(|t| if let Some(t) = t {
+            let (mouse, far) = mouse_moved(t.mouse.get(), event.pt, unsafe { GetTickCount() });
+            t.mouse.set(mouse);
+            if far || wp.0 as u32 != WM_MOUSEMOVE { t.wake(); }
+        });
+    }
+    unsafe { CallNextHookEx(None, code, wp, lp) }
+}
+
+/// Headsets, calls and monitors send volume, media and "unknown" keys by themselves.
+fn is_wake_key(key: u32) -> bool { !matches!(key, 0xAD..=0xB7 | 0xFF) }
+
+/// A buzzing phone or a bumped desk shakes the mouse; a hand moves it 40 px away without pausing.
+fn mouse_moved((mut rest, last): (POINT, u32), to: POINT, now: u32) -> ((POINT, u32), bool) {
+    if now.wrapping_sub(last) > 500 { rest = to; }
+    ((rest, now), (to.x - rest.x).abs().max((to.y - rest.y).abs()) > 40)
 }
 
 /// True while a video, call or full-screen game is keeping the display on.
@@ -254,3 +271,20 @@ fn last_input() -> u32 {
     info.dwTime
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wakes(path: impl Iterator<Item = (i32, u32)>) -> bool {
+        let mut mouse = Default::default();
+        path.map(|(x, now)| { let (next, far) = mouse_moved(mouse, POINT { x, y: 0 }, now); mouse = next; far }).collect::<Vec<_>>().contains(&true)
+    }
+
+    #[test]
+    fn only_a_person_wakes_it() {
+        assert!(wakes((0..20).map(|n| (900 + n * 5, 9000 + n as u32 * 10)))); // a hand
+        assert!(!wakes((0..999).map(|n| (900 + n % 2 * 8, 9000 + n as u32 * 20)))); // a buzzing phone
+        assert!(!wakes((0..999).map(|n| (900 + n * 3, 9000 + n as u32 * 5000)))); // small bumps all night
+        assert!(is_wake_key('A' as u32) && is_wake_key(0x1B) && !is_wake_key(0xB3) && !is_wake_key(0xFF));
+    }
+}
