@@ -8,8 +8,8 @@
 - Changes: none to the shader code. It is stored in `src/default_shader.json` with a preview picture added, and is built into the app.
 - The author describes it as a colder tweak of "Cold Amoebas", based on ["Flow of cells"](https://www.shadertoy.com/view/WtSSRR).
 
-This shader stays under its own license wherever this project goes. In particular, you may not use it commercially, and that
-includes any build of this app that has it inside. Mipmap is not affiliated with this project and does not endorse it.
+The rest of this project uses the same license but is a separate work by [chiharul](https://github.com/chiharul), so credit
+Mipmap for the shader and chiharul for the app. Neither may be used commercially, and that includes any build of this app. Mipmap is not affiliated with this project and does not endorse it.
 
 ## Shaders you add yourself
 

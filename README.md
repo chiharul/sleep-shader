@@ -36,3 +36,16 @@ cargo build --release
 ```
 
 The installer is the same file under another name: copy `target\release\SleepShader.exe` to `SleepShader-Setup.exe`.
+
+## License
+
+Copyright (c) 2026 [chiharul](https://github.com/chiharul). Licensed under
+[Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+(CC BY-NC-SA 4.0). In short, you may use, change and share this if you:
+
+- give credit,
+- don't use it commercially, and
+- share your version under the same license.
+
+[LICENSE](LICENSE) has the full terms. The default shader is Mipmap's work, under the same license; see [NOTICE.md](NOTICE.md).
+The Rust libraries this app uses keep their own licenses.
