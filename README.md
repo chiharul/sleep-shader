@@ -1,0 +1,38 @@
+# Sleep Shader
+
+Plays a [Shadertoy](https://www.shadertoy.com) shader full screen when you put your Windows PC to sleep.
+
+The default shader is ["Colder Amoebas"](https://www.shadertoy.com/view/tlSXRz) by [Mipmap](https://www.shadertoy.com/user/Mipmap),
+licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). See [NOTICE.md](NOTICE.md).
+
+## Install
+
+Download `SleepShader-Setup.exe` from the Releases page and run it. It needs no admin rights. The file is not signed, so Windows
+may warn about it: choose **More info**, then **Run anyway**.
+
+## What it does
+
+- Plays the shader when you choose Sleep in Windows, press a shortcut, click a desktop icon, or leave the PC alone for a while.
+- Adds shaders from a Shadertoy link, with their buffers and textures, and keeps them in a catalogue.
+- Takes pasted shader code: Image, Buffers A-D and Common.
+- Can go into real sleep after a set time, and lock the PC when it wakes.
+
+**The PC is not really asleep while the shader plays.** A sleeping PC has no power for the graphics card. The app uses Windows'
+Away Mode instead, so the PC keeps running and uses about as much power as the shader needs.
+
+## Limits
+
+- Shadertoy only shows most shaders' code to members, so it may ask you to sign in once.
+- Adding from a link needs Microsoft Edge WebView2, which normally comes with Windows 10 and 11.
+- Video, music, microphone, webcam and keyboard inputs are not supported; shaders see them as black or silent.
+
+## Build
+
+With [Rust](https://rustup.rs) and the Visual Studio C++ build tools:
+
+```
+cargo test
+cargo build --release
+```
+
+The installer is the same file under another name: copy `target\release\SleepShader.exe` to `SleepShader-Setup.exe`.
